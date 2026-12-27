@@ -1,0 +1,26 @@
+{
+  "name": "noctave-tuner-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "description": "Precision offline-first Swiss-design instrument tuner for the browser (AudioWorklet FFT-YIN 60 Hz).",
+  "homepage": "https://noctave-tuner.tveniu.com",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:haruchankawaii/noctave-tuner-web.git"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "deploy": "npm run build && npx wrangler deploy"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
