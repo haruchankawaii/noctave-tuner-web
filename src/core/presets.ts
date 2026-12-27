@@ -1,27 +1,36 @@
 import { parseNoteToMidi } from './notes';
 
-export type InstrumentKind =
-  | 'electric-guitar-6'
-  | 'electric-guitar-7'
-  | 'electric-guitar-8'
-  | 'electric-guitar-9'
-  | 'acoustic-guitar-6'
-  | 'classical-guitar-6'
-  | 'acoustic-guitar-12'
-  | 'bass-4'
-  | 'bass-5'
-  | 'bass-6'
-  | 'ukulele-soprano'
-  | 'ukulele-concert'
-  | 'ukulele-tenor'
-  | 'ukulele-baritone'
-  | 'violin'
-  | 'viola'
-  | 'cello'
-  | 'double-bass'
-  | 'mandolin'
-  | 'banjo'
-  | 'chromatic';
+export const INSTRUMENT_KINDS = [
+  'electric-guitar-6',
+  'electric-guitar-7',
+  'electric-guitar-8',
+  'electric-guitar-9',
+  'acoustic-guitar-6',
+  'classical-guitar-6',
+  'acoustic-guitar-12',
+  'bass-4',
+  'bass-5',
+  'bass-6',
+  'ukulele-soprano',
+  'ukulele-concert',
+  'ukulele-tenor',
+  'ukulele-baritone',
+  'violin',
+  'viola',
+  'cello',
+  'double-bass',
+  'mandolin',
+  'banjo',
+  'chromatic',
+] as const;
+
+export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
+
+const INSTRUMENT_SET: ReadonlySet<string> = new Set(INSTRUMENT_KINDS);
+
+export function isInstrumentKind(value: unknown): value is InstrumentKind {
+  return typeof value === 'string' && INSTRUMENT_SET.has(value);
+}
 
 export interface DetectionProfile {
   minHz: number;
@@ -393,6 +402,10 @@ export function buildCustomChoice(
 ): PresetChoice | string {
   const cleanName = name.trim();
   if (!cleanName) return 'Enter a tuning name.';
+  if (cleanName.length > 60) return 'Tuning name must be 60 characters or fewer.';
+  const safeInstrument: InstrumentKind = isInstrumentKind(instrument)
+    ? instrument
+    : 'electric-guitar-6';
   const tokens = notesText.trim().split(/\s+/).filter(Boolean);
   if (tokens.length === 0 || tokens.length > 16) {
     return 'Enter 1 to 16 notes (e.g. D2 A2 D3 G3 B3 E4).';
@@ -400,13 +413,15 @@ export function buildCustomChoice(
   const midis: number[] = [];
   for (const token of tokens) {
     const midi = parseNoteToMidi(token);
-    if (midi === null) return `Invalid note "${token}". Use e.g. E2, F#3, Bb2.`;
+    if (midi === null || midi < 12 || midi > 108) {
+      return `Invalid note "${token}". Use e.g. E2, F#3, Bb2.`;
+    }
     midis.push(midi);
   }
   return {
-    id,
+    id: id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || `custom-${Date.now()}`,
     title: cleanName,
-    instrument,
+    instrument: safeInstrument,
     instrumentShort: 'Custom',
     category: 'Custom',
     targets: midis.map((midi, i) => ({ label: String(midis.length - i), midi })),

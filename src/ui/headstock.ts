@@ -12,8 +12,10 @@ export interface HeadstockRoute {
 }
 
 const routeCache = new Map<string, HeadstockRoute[]>();
+const SAFE_VISUAL_ID = /^[a-z0-9-]+$/;
 
 export async function loadHeadstockRoutes(visualId: string): Promise<HeadstockRoute[]> {
+  if (!SAFE_VISUAL_ID.test(visualId)) return [];
   const cached = routeCache.get(visualId);
   if (cached) return cached;
   try {
@@ -103,7 +105,7 @@ export class HeadstockView {
       return;
     }
 
-    if (!visualId || this.routes.length < choice.targets.length) {
+    if (!visualId || !SAFE_VISUAL_ID.test(visualId) || this.routes.length < choice.targets.length) {
       const list = document.createElement('div');
       list.className = 'stage-list';
       choice.targets.forEach((t, idx) => {
@@ -112,7 +114,13 @@ export class HeadstockView {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'target-list-row';
-        btn.innerHTML = `<span class="tl-label">${t.label} · ${note}</span><span class="tl-hz">${hz} Hz</span>`;
+        const lbl = document.createElement('span');
+        lbl.className = 'tl-label';
+        lbl.textContent = `${t.label} · ${note}`;
+        const hzEl = document.createElement('span');
+        hzEl.className = 'tl-hz';
+        hzEl.textContent = `${hz} Hz`;
+        btn.append(lbl, hzEl);
         btn.addEventListener('click', () => onSelect(idx));
         list.appendChild(btn);
         this.keyButtons.push(btn);
@@ -132,7 +140,15 @@ export class HeadstockView {
       btn.type = 'button';
       btn.className = `string-key ${extraClass}`.trim();
       btn.setAttribute('aria-label', `String ${num}, ${note}`);
-      btn.innerHTML = `<span class="k-num">${num}</span><span class="k-note">${note}</span><span class="k-dot"></span>`;
+      const numEl = document.createElement('span');
+      numEl.className = 'k-num';
+      numEl.textContent = num;
+      const noteEl = document.createElement('span');
+      noteEl.className = 'k-note';
+      noteEl.textContent = note;
+      const dotEl = document.createElement('span');
+      dotEl.className = 'k-dot';
+      btn.append(numEl, noteEl, dotEl);
       btn.addEventListener('click', () => onSelect(idx));
       this.keyButtons[idx] = btn;
       return btn;
@@ -243,9 +259,21 @@ export class HeadstockView {
     const nx = (r.nutX * w).toFixed(1);
     const ny = (r.nutY * h).toFixed(1);
     const bot = (h * 0.98).toFixed(1);
-    this.overlaySvg.innerHTML = `
-      <path d="M ${px} ${py} L ${nx} ${ny} L ${nx} ${bot}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>
-      <circle cx="${px}" cy="${py}" r="5" fill="#0b0b0c" stroke="${color}" stroke-width="2"/>
-    `;
+    this.overlaySvg.replaceChildren();
+    const ns = 'http://www.w3.org/2000/svg';
+    const pathEl = document.createElementNS(ns, 'path');
+    pathEl.setAttribute('d', `M ${px} ${py} L ${nx} ${ny} L ${nx} ${bot}`);
+    pathEl.setAttribute('fill', 'none');
+    pathEl.setAttribute('stroke', color);
+    pathEl.setAttribute('stroke-width', '2');
+    pathEl.setAttribute('stroke-linecap', 'round');
+    const dotEl = document.createElementNS(ns, 'circle');
+    dotEl.setAttribute('cx', px);
+    dotEl.setAttribute('cy', py);
+    dotEl.setAttribute('r', '5');
+    dotEl.setAttribute('fill', '#0b0b0c');
+    dotEl.setAttribute('stroke', color);
+    dotEl.setAttribute('stroke-width', '2');
+    this.overlaySvg.append(pathEl, dotEl);
   }
 }

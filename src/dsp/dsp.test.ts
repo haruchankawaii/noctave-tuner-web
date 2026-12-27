@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import headersPolicy from '../../public/_headers?raw';
 import { centsBetween, formatMidiNote, midiToFrequency, parseNoteToMidi } from '../core/notes';
-import { builtInChoices, detectionProfile } from '../core/presets';
+import { buildCustomChoice, builtInChoices, detectionProfile } from '../core/presets';
 import { calculateTension, compareIntonation } from '../core/pro';
 import { TunerSession } from '../core/session';
+import { parseStoredData } from '../core/storage';
 import { FirDecimator } from './decimator';
 import { envelopeFromFrame, FrequencySmoother, SignalQualityGate } from './quality';
 import { YinDetector } from './yin';
@@ -193,5 +195,86 @@ describe('Core Presets, Session & Setup Math', () => {
       expect(tens.poundsForce).toBeGreaterThan(15);
       expect(tens.poundsForce).toBeLessThan(20);
     }
+  });
+});
+
+describe('Security Policy & Storage Sanitization', () => {
+  it('fails closed on corrupted, oversized, or hostile localStorage payloads', () => {
+    expect(parseStoredData('{not valid json').selectedPresetId).toBe('electric-guitar-6-e-standard');
+    expect(parseStoredData('x'.repeat(300_000)).profiles).toEqual([]);
+
+    const hostile = JSON.stringify({
+      selectedPresetId: '<img src=x onerror=alert(1)>',
+      settings: {
+        referenceHz: 99999,
+        toleranceCents: -5,
+        preferFlats: 'yes',
+        __proto__: { polluted: true },
+      },
+      favorites: ['valid-id', '../etc/passwd', '<script>'],
+      customChoices: [
+        {
+          id: 'bad id with spaces',
+          title: 'Drop C',
+          instrument: 'electric-guitar-6',
+          targets: [{ label: '1', midi: 40 }],
+        },
+        {
+          id: 'custom-ok',
+          title: '  Drop C  ',
+          instrument: '../../evil',
+          targets: [
+            { label: '6', midi: 36 },
+            { label: 'out', midi: 999 },
+          ],
+        },
+      ],
+      profiles: [
+        { id: 'bad"id', name: 'Bad', presetId: 'x', referenceHz: 440 },
+        { id: 'prof-1', name: 'Strat', presetId: 'bad<>id', referenceHz: 100, notes: 'x'.repeat(500) },
+      ],
+      historyCount: -42,
+    });
+
+    const parsed = parseStoredData(hostile);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(parsed.selectedPresetId).toBe('electric-guitar-6-e-standard');
+    expect(parsed.settings.referenceHz).toBe(500);
+    expect(parsed.settings.toleranceCents).toBe(1);
+    expect(parsed.settings.preferFlats).toBe(false);
+    expect(parsed.favorites).toEqual(['valid-id']);
+    expect(parsed.customChoices).toHaveLength(1);
+    expect(parsed.customChoices[0]!.instrument).toBe('electric-guitar-6');
+    expect(parsed.customChoices[0]!.targets).toEqual([{ label: '6', midi: 36 }]);
+    expect(parsed.profiles).toHaveLength(1);
+    expect(parsed.profiles[0]!.presetId).toBe('electric-guitar-6-e-standard');
+    expect(parsed.profiles[0]!.referenceHz).toBe(380);
+    expect(parsed.profiles[0]!.notes.length).toBe(240);
+    expect(parsed.historyCount).toBe(0);
+  });
+
+  it('rejects malformed custom tuning inputs cleanly', () => {
+    expect(typeof buildCustomChoice('c1', '', 'E2 A2', 'electric-guitar-6')).toBe('string');
+    expect(typeof buildCustomChoice('c2', 'a'.repeat(61), 'E2 A2', 'electric-guitar-6')).toBe('string');
+    expect(typeof buildCustomChoice('c3', 'Too Many', 'E2 '.repeat(17), 'electric-guitar-6')).toBe('string');
+    expect(typeof buildCustomChoice('c4', 'Out Range', 'C9', 'electric-guitar-6')).toBe('string');
+    expect(typeof buildCustomChoice('c5', 'Bad Note', 'XYZ', 'electric-guitar-6')).toBe('string');
+  });
+
+  it('enforces strict CSP, COOP, CORP, and Permissions-Policy in public/_headers', () => {
+    expect(headersPolicy).toContain("script-src 'self';");
+    expect(headersPolicy).toContain("worker-src 'self';");
+    expect(headersPolicy).toContain("object-src 'none';");
+    expect(headersPolicy).toContain("frame-ancestors 'none';");
+    expect(headersPolicy).toContain("connect-src 'self';");
+    expect(headersPolicy).toContain('upgrade-insecure-requests');
+    expect(headersPolicy).toContain('Cross-Origin-Opener-Policy: same-origin');
+    expect(headersPolicy).toContain('Cross-Origin-Resource-Policy: same-origin');
+    expect(headersPolicy).toContain('X-Content-Type-Options: nosniff');
+    expect(headersPolicy).toContain('X-Frame-Options: DENY');
+    expect(headersPolicy).toContain('Permissions-Policy: microphone=(self)');
+    expect(headersPolicy).not.toContain('unsafe-eval');
+    expect(headersPolicy).not.toMatch(/script-src[^;]*unsafe-inline/);
+    expect(headersPolicy).not.toMatch(/script-src[^;]*blob:/);
   });
 });

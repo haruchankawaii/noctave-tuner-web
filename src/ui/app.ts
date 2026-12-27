@@ -265,7 +265,7 @@ export class NoctaveWebApp {
               </header>
               <div class="rule"></div>
               <div class="search-wrap">
-                <input type="search" class="s-input" id="lib-search" placeholder="Search" autocomplete="off" />
+                <input type="search" class="s-input" id="lib-search" placeholder="Search" autocomplete="off" maxlength="60" />
               </div>
               <div class="tab-strip cols-6" id="lib-cats">
                 ${CATEGORIES.map(
@@ -353,7 +353,7 @@ export class NoctaveWebApp {
           </div>
           <div class="rule"></div>
           <div class="search-wrap">
-            <input type="search" class="s-input" id="drawer-search" placeholder="Filter" autocomplete="off" />
+            <input type="search" class="s-input" id="drawer-search" placeholder="Filter" autocomplete="off" maxlength="60" />
           </div>
           <button type="button" class="preset-row" id="drawer-chromatic" style="min-height:44px;flex-shrink:0">
             <span class="preset-title">Chromatic</span>
@@ -957,8 +957,8 @@ export class NoctaveWebApp {
             )
             .join('')}
         </div>
-        <input class="s-input" id="ce-name" placeholder="Name (e.g. Drop C)" />
-        <input class="s-input" id="ce-notes" placeholder="Notes (C2 G2 C3 F3 A3 D4)" />
+        <input class="s-input" id="ce-name" placeholder="Name (e.g. Drop C)" maxlength="60" />
+        <input class="s-input" id="ce-notes" placeholder="Notes (C2 G2 C3 F3 A3 D4)" maxlength="96" />
         <div class="btn-row">
           <button type="button" class="s-btn compact primary" id="ce-save">Save custom</button>
           <button type="button" class="s-btn compact" id="ce-cancel">Cancel</button>
@@ -984,7 +984,7 @@ export class NoctaveWebApp {
         this.showBanner(res);
         return;
       }
-      this.data.customChoices.push(res);
+      this.data.customChoices = [...this.data.customChoices, res].slice(-64);
       this.customEditorOpen = false;
       this.selectPreset(res.id);
       this.showBanner('Custom tuning saved locally.');
@@ -1249,15 +1249,15 @@ export class NoctaveWebApp {
     } else {
       el.innerHTML = `
         <div class="setup-panel">
-          <input class="s-input" id="pr-name" placeholder="Instrument name" />
-          <input class="s-input" id="pr-gauges" placeholder="Gauges (e.g. .010 – .046)" />
-          <input class="s-input" id="pr-notes" placeholder="Setup notes" />
+          <input class="s-input" id="pr-name" placeholder="Instrument name" maxlength="60" />
+          <input class="s-input" id="pr-gauges" placeholder="Gauges (e.g. .010 – .046)" maxlength="48" />
+          <input class="s-input" id="pr-notes" placeholder="Setup notes" maxlength="240" />
           <button type="button" class="s-btn primary compact" id="pr-save">Save current preset as profile</button>
           <div id="pr-list"></div>
         </div>
       `;
       el.querySelector('#pr-save')?.addEventListener('click', () => {
-        const name = (el.querySelector('#pr-name') as HTMLInputElement).value.trim();
+        const name = (el.querySelector('#pr-name') as HTMLInputElement).value.trim().slice(0, 60);
         if (!name) {
           this.showBanner('Enter an instrument profile name.');
           return;
@@ -1268,11 +1268,11 @@ export class NoctaveWebApp {
           presetId: this.activeChoice().id,
           referenceHz: this.data.settings.referenceHz,
           scaleInches: '25.5',
-          gauges: (el.querySelector('#pr-gauges') as HTMLInputElement).value.trim(),
-          notes: (el.querySelector('#pr-notes') as HTMLInputElement).value.trim(),
+          gauges: (el.querySelector('#pr-gauges') as HTMLInputElement).value.trim().slice(0, 48),
+          notes: (el.querySelector('#pr-notes') as HTMLInputElement).value.trim().slice(0, 240),
           updatedAt: Date.now(),
         };
-        this.data.profiles.unshift(profile);
+        this.data.profiles = [profile, ...this.data.profiles].slice(0, 64);
         saveData(this.data);
         this.renderSetupContent();
       });
@@ -1280,25 +1280,51 @@ export class NoctaveWebApp {
       for (const p of this.data.profiles) {
         const card = document.createElement('div');
         card.className = 'profile-card';
-        card.innerHTML = `
-          <strong style="font-size:14px">${escapeHtml(p.name)}</strong>
-          <span style="font-size:12px;color:var(--ink-mid)">${escapeHtml(p.presetId)} · A4 ${p.referenceHz} Hz${p.gauges ? ` · ${escapeHtml(p.gauges)}` : ''}</span>
-          ${p.notes ? `<span style="font-size:12px;color:var(--ink-dim)">${escapeHtml(p.notes)}</span>` : ''}
-          <div class="btn-row" style="margin-top:4px">
-            <button type="button" class="s-btn compact" data-load="${p.id}">Load</button>
-            <button type="button" class="s-btn compact" data-del="${p.id}">Delete</button>
-          </div>
-        `;
-        card.querySelector('[data-load]')?.addEventListener('click', () => {
+
+        const titleEl = document.createElement('strong');
+        titleEl.style.fontSize = '14px';
+        titleEl.textContent = p.name;
+
+        const metaEl = document.createElement('span');
+        metaEl.style.fontSize = '12px';
+        metaEl.style.color = 'var(--ink-mid)';
+        metaEl.textContent = `${p.presetId} · A4 ${p.referenceHz} Hz${p.gauges ? ` · ${p.gauges}` : ''}`;
+
+        card.append(titleEl, metaEl);
+        if (p.notes) {
+          const notesEl = document.createElement('span');
+          notesEl.style.fontSize = '12px';
+          notesEl.style.color = 'var(--ink-dim)';
+          notesEl.textContent = p.notes;
+          card.appendChild(notesEl);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'btn-row';
+        actions.style.marginTop = '4px';
+
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 's-btn compact';
+        loadBtn.textContent = 'Load';
+        loadBtn.addEventListener('click', () => {
           this.data.settings.referenceHz = p.referenceHz;
           this.selectPreset(p.presetId);
           this.navigate(0);
         });
-        card.querySelector('[data-del]')?.addEventListener('click', () => {
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 's-btn compact';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => {
           this.data.profiles = this.data.profiles.filter((x) => x.id !== p.id);
           saveData(this.data);
           this.renderSetupContent();
         });
+
+        actions.append(loadBtn, delBtn);
+        card.appendChild(actions);
         list.appendChild(card);
       }
     }
@@ -1469,5 +1495,6 @@ function escapeHtml(text: string): string {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
